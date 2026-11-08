@@ -74,3 +74,226 @@ class SwiGLU(torch.nn.Module):
         layer3= Linear(self.d_model, self.d_ff, self.w3_weight)
 
         return layer2.forward(SiLU(layer1.forward(x)) * layer3.forward(x))
+
+class RotaryEmbedding(torch.nn.Module):
+    def __init__(self, theta:float, d_k :int, max_seq_len:int, device=None, dtype=None):
+        factory_kwargs = {'device': device, 'dtype': dtype}
+        super().__init__()
+        self.theta = theta
+        self.d_k = d_k
+        self.max_seq_len = max_seq_len
+        self.device = device
+        # theta_i,k = i / theta^(2k/d_k) for k = 0, 1, ..., d_k/2 - 1
+        # Compute the frequencies for each dimension        
+
+        # (d_k/2, 1)
+        self.freqs = self.theta ** (torch.arange(0, self.d_k, 2, device=device) / self.d_k)
+
+        self.rotation_matrix = torch.zeros((self.max_seq_len, self.d_k), device=device)
+
+        # (seq_len, 1)
+        position_ids = torch.arange(max_seq_len, device=self.device).unsqueeze(0)
+
+        # (seq_len, d_k/2)
+        angles = position_ids.unsqueeze(-1) / self.freqs.unsqueeze(0)
+        
+        self.cos = torch.cos(angles)
+        self.sin = torch.sin(angles)
+        
+    def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
+        # x shape: (batch_size, seq_len, d_k)
+        # token_positions shape: (batch_size, seq_len)
+        # Compute the rotary embeddings for the given token positions
+        # Apply rotary embeddings        
+        x_rotated = torch.zeros_like(x)
+        x_rotated[..., 0::2] = x[..., 0::2] * self.cos[0, token_positions, :] - x[..., 1::2] * self.sin[0, token_positions, :]
+        x_rotated[..., 1::2] = x[..., 0::2] * self.sin[0, token_positions, :] + x[..., 1::2] * self.cos[0, token_positions, :]
+
+        return x_rotated
+
+def softmax(x: torch.Tensor, dim: int) -> torch.Tensor:
+    # Subtract the max for numerical stability
+    # softmax(v)_i = exp(v_i) / sum_j exp(v_j
+    x_max = x.max(dim=dim, keepdim=True).values
+    x_exp = torch.exp(x - x_max)
+    return x_exp / x_exp.sum(dim=dim, keepdim=True)
+
+def scaled_dot_product_attention(Q: torch.Tensor, K: torch.Tensor, V: torch.Tensor, mask: torch.Tensor | None = None) -> torch.Tensor:
+    d_k = Q.size(-1)
+    #scores = torch.matmul(Q, K.transpose(-2, -1)) / torch.sqrt(torch.tensor(d_k, dtype=torch.float32))
+    # Q: (batch x) n x d_k, K: (bacth x) m x d_k, V: (batch x) m x d_v
+    scores = einsum(Q, K, "... seq_n d_k, ... seq_m d_k -> ... seq_n seq_m") / torch.sqrt(torch.tensor(d_k, dtype=torch.float32))
+    if mask is not None:
+        scores = scores.masked_fill(mask == 0, float('-inf'))
+    
+    attention_weights = softmax(scores, dim=-1)
+    attention = einsum(attention_weights, V, "... seq_n seq_m, ... seq_m d_v -> ... seq_n d_v")
+
+    return attention
+
+class MultiheadSelfAttention(torch.nn.Module):
+    def __init__(self, d_model: int, num_heads: int, q_proj_weight: torch.Tensor, k_proj_weight: torch.Tensor, v_proj_weight: torch.Tensor, o_proj_weight: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
+        factory_kwargs = {'device': device, 'dtype': dtype}
+        super().__init__()
+        self.d_model = d_model
+        self.num_heads = num_heads
+        self.d_k = self.d_v = d_model // num_heads
+        self.q_proj_weight = q_proj_weight
+        self.k_proj_weight = k_proj_weight
+        self.v_proj_weight = v_proj_weight
+        self.o_proj_weight = o_proj_weight
+        self.theta = theta
+
+        self.max_seq_len = max_seq_len
+        if theta is not None and max_seq_len is not None:
+            self.rotary_embedding = RotaryEmbedding(theta, self.d_k, max_seq_len, device=device, dtype=dtype)
+
+    def forward(self, x: torch.Tensor, token_positions=None) -> torch.Tensor:
+
+        # 1 Project the input into query, key, and value arrays.
+        # 2 Reshape each projected array from \((B,T,D)\) to \((B,T,H,d_h)\), then permute to \((B,H,T,d_h)\).
+        # 3 Apply scaled dot-product attention within each head, with the required causal mask.
+        # 4 Recombine the heads into \((B,T,D)\).
+        # 5 Apply the output projection.
+
+        # x shape: (batch_size, seq_len, d_model)
+        seq_len = x.size(-2)
+        # Project the input to Q, K, V
+        # here H d_k = d_model by choice
+        Q = einsum(x, self.q_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        K = einsum(x, self.k_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        V = einsum(x, self.v_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+
+        Q = rearrange(Q,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        K = rearrange(K,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        V = rearrange(V,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+
+        # Apply RoPE if theta and max_seq_len are provided
+        if self.theta is not None and self.max_seq_len is not None:
+            if token_positions is None:
+                token_positions = torch.arange(seq_len, device=x.device)
+            Q = self.rotary_embedding.forward(Q, token_positions)
+            K = self.rotary_embedding.forward(K, token_positions)
+
+                
+        causal_mask = torch.tril(torch.ones((seq_len, seq_len), device=x.device)).unsqueeze(0).unsqueeze(0)
+        attention_output = scaled_dot_product_attention(Q, K, V, mask=causal_mask)
+        # Concatenate heads and project to output
+        attention_output_concat = rearrange(attention_output, "... num_heads seq d_v -> ... seq (num_heads d_v)")
+        output = einsum(attention_output_concat, self.o_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+
+        return output
+
+
+### 3.5 the full transformer LM
+# pre-norm transformer block
+class TransformerBlock(torch.nn.Module):
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor], theta : float | None, max_seq_len: int | None, device=None, dtype=None):
+    #  torch.Tensor, w1_weight: torch.Tensor, w2_weight: torch.Tensor, w3_weight: torch.Tensor, rmsnorm_weights: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
+        factory_kwargs = {'device': device, 'dtype': dtype}
+        super().__init__()
+        self.d_model = d_model
+        self.num_heads = num_heads
+        self.d_ff = d_ff
+        self.weights = weights
+        self.theta = theta
+        self.max_seq_len = max_seq_len
+
+        # Initialize the submodules
+        self.attention = MultiheadSelfAttention(d_model, 
+                                            num_heads,
+                                            weights['attn.q_proj.weight'], 
+                                            weights['attn.k_proj.weight'], 
+                                            weights['attn.v_proj.weight'], 
+                                            weights['attn.output_proj.weight'], 
+                                            theta=theta, max_seq_len=max_seq_len,
+                                        )
+        self.feed_forward = SwiGLU(d_model, d_ff, weights['ffn.w1.weight'], weights['ffn.w2.weight'], weights['ffn.w3.weight'])
+        self.rmsnorm1 = RMSNorm(d_model, eps=1e-5, weights=weights['ln1.weight'])
+        self.rmsnorm2 = RMSNorm(d_model, eps=1e-5, weights=weights['ln2.weight'])
+
+    def forward(self, x: torch.Tensor, token_positions=None) -> torch.Tensor:
+        # Pre-norm transformer block
+        # 1 Apply RMSNorm to the input.
+        # 2 Apply casual multi-head self-attention with RoPE to the normalized input.
+        # 3 Add the attention output to the original input (residual connection).
+        # 4 Apply RMSNorm to the result of step 3.
+        # 5 Apply the feed-forward network to the normalized result from step 4.
+        # 6 Add the feed-forward output to the result of step 3 (residual connection).
+
+        x_norm1 = self.rmsnorm1.forward(x)
+        attention_output = self.attention.forward(x_norm1, token_positions)
+        x_residual1 = x + attention_output
+
+        x_norm2 = self.rmsnorm2.forward(x_residual1)
+        feed_forward_output = self.feed_forward.forward(x_norm2)
+        x_residual2 = x_residual1 + feed_forward_output
+
+        return x_residual2
+
+
+
+
+'''
+def run_transformer_lm(
+    vocab_size: int,
+    context_length: int,
+    d_model: int,
+    num_layers: int,
+    num_heads: int,
+    d_ff: int,
+    rope_theta: float,
+    weights: dict[str, Tensor],
+    in_indices: Int[Tensor, " batch_size sequence_length"],
+) -> Float[Tensor, " batch_size sequence_length vocab_size"]:
+'''
+class TransformerLM(torch.nn.Module):
+    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor],  device=None, dtype=None):
+        factory_kwargs = {'device': device, 'dtype': dtype}
+        super().__init__()
+        self.vocab_size = vocab_size
+        self.d_model = d_model
+        self.num_heads = num_heads
+        self.d_ff = d_ff
+        self.num_layers = num_layers
+        self.weights = weights
+        self.theta = rope_theta
+        self.max_seq_len = context_length
+
+        # Initialize the submodules
+        self.embedding = Embedding(vocab_size, d_model, weights['token_embeddings.weight'])
+        self.transformer_blocks = torch.nn.ModuleList([
+            TransformerBlock(
+                d_model,
+                num_heads, 
+                d_ff,
+                {
+                    key.removeprefix(f"layers.{i}."): value
+                    for key, value in weights.items()
+                    if key.startswith(f"layers.{i}.")
+                },
+                theta=rope_theta,
+                max_seq_len=context_length
+            )
+            for i in range(num_layers)
+        ])
+
+        self.final_RMSNorm = RMSNorm(d_model, eps=1e-5, weights=weights['ln_final.weight'])
+        self.final_projection = Linear(d_model, vocab_size, weights['lm_head.weight'])
+
+
+    def forward(self, in_indices: torch.Tensor) -> torch.Tensor:
+        # 1 Embed the input token indices.
+        # 2 Pass the embeddings through the transformer blocks.
+        # 3 Project the final hidden states to the vocabulary size to get logits for each token.
+
+        x = self.embedding.forward(in_indices)
+
+        for block in self.transformer_blocks:
+            x = block.forward(x)
+
+        logits = self.final_RMSNorm.forward(x)
+        logits = self.final_projection.forward(logits)
+
+        return logits
+
