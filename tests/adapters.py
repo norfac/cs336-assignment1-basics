@@ -11,7 +11,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 
 import cs336_basics.bpe, cs336_basics.tokenizer
-import cs336_basics.model
+import cs336_basics.model, cs336_basics.training, cs336_basics.optimizer
 
 def run_linear(
     d_in: int,
@@ -472,7 +472,8 @@ def run_cross_entropy(
     Returns:
         Float[Tensor, ""]: The average cross-entropy loss across examples.
     """
-    raise NotImplementedError
+    #raise NotImplementedError
+    return cs336_basics.training.cross_entropy(inputs, targets).mean()
 
 
 def run_gradient_clipping(parameters: Iterable[torch.nn.Parameter], max_l2_norm: float) -> None:
@@ -491,7 +492,8 @@ def get_adamw_cls() -> Any:
     """
     Returns a torch.optim.Optimizer that implements AdamW.
     """
-    raise NotImplementedError
+    #raise NotImplementedError
+    return cs336_basics.optimizer.AdamW
 
 
 def run_get_lr_cosine_schedule(
