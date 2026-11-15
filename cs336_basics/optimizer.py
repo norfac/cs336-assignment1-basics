@@ -95,3 +95,20 @@ def learning_rate_schedule(t, lr_max, lr_min, T_w, T_c):
         lr = lr_min
 
     return lr
+
+def gradient_clipping(parameters, max_l2_norm, eps=1e-6):
+    # The required norm is across all parameter gradients together, treated as one concatenated vector
+    params_with_grad = [p for p in parameters if p.grad is not None]
+    if len(params_with_grad) == 0:
+        return
+    
+    gnorm = torch.zeros((), device=params_with_grad[0].device, dtype=params_with_grad[0].dtype)
+    for p in params_with_grad:
+        with torch.no_grad():
+            gnorm += torch.sum(p.grad ** 2)
+
+    gnorm = torch.sqrt(gnorm)
+    scale = min(1., max_l2_norm / (gnorm + eps))
+    for p in params_with_grad:
+        with torch.no_grad():
+            p.grad *= scale
