@@ -11,10 +11,10 @@ class Linear(torch.nn.Module):
         # no bias for now
 
         if weights is not None:
-            self.weights = torch.nn.Parameter(weights.detach().clone())
+            self.weights = torch.nn.Parameter(weights.detach().clone().to(**factory_kwargs))
         else:
             self.weights = torch.nn.Parameter(torch.empty((out_features, in_features), **factory_kwargs))
-            torch.nn.init.xavier_uniform_(self.weights)
+            torch.nn.init.trunc_normal_(self.weights)
 
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
@@ -24,12 +24,17 @@ class Linear(torch.nn.Module):
 
 
 class Embedding(torch.nn.Module):
-    def __init__(self, num_embeddings, embedding_dim, weights, device=None, dtype=None):
+    def __init__(self, num_embeddings, embedding_dim, weights=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.num_embeddings = num_embeddings
         self.embedding_dim = embedding_dim
-        self.embedding_matrix = weights
+
+        if weights is not None:
+            self.embedding_matrix = torch.nn.Parameter(weights.detach().clone().to(**factory_kwargs))
+        else:
+            self.embedding_matrix = torch.nn.Parameter(torch.empty((num_embeddings, embedding_dim), **factory_kwargs))
+            torch.nn.init.trunc_normal_(self.embedding_matrix, mean=0, std=1, a=-3, b=3)
         
 
     def forward(self, token_ids: torch.Tensor) -> torch.Tensor:
@@ -41,14 +46,17 @@ class Embedding(torch.nn.Module):
         return self.embedding_matrix[token_ids]
 
 class RMSNorm(torch.nn.Module):
-    def __init__(self, d_model : int, eps: float, weights: torch.Tensor, device=None, dtype=None):
+    def __init__(self, d_model : int, eps: float, weights=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
 
         super().__init__()
         self.d_model = d_model
         self.eps = eps
-        self.learned_para = weights
         
+        if weights is not None:
+            self.learned_para = torch.nn.Parameter(weights.detach().clone().to(**factory_kwargs))
+        else:
+            self.learned_para = torch.nn.Parameter(torch.ones(d_model, dtype=torch.float32))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x shape: (batch_size, seq_len, d_model)
@@ -69,17 +77,14 @@ class SwiGLU(torch.nn.Module):
         super().__init__()
         self.d_model = d_model
         self.d_ff = d_ff
-        self.w1_weight = w1_weight
-        self.w2_weight = w2_weight
-        self.w3_weight = w3_weight
+        self.w1 = Linear(self.d_model, self.d_ff, w1_weight)
+        self.w2 = Linear(self.d_model, self.d_ff, w2_weight)
+        self.w3 = Linear(self.d_model, self.d_ff, w3_weight)
 
     # GLU(x, W_1, W_2) = sigmoid(x @ W_1) * (x @ W_2)
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        layer1 = Linear(self.d_model, self.d_ff, self.w1_weight)
-        layer2 = Linear(self.d_model, self.d_ff, self.w2_weight)
-        layer3= Linear(self.d_model, self.d_ff, self.w3_weight)
 
-        return layer2.forward(SiLU(layer1.forward(x)) * layer3.forward(x))
+        return self.w2.forward(SiLU(self.w1.forward(x)) * self.w3.forward(x))
 
 class RotaryEmbedding(torch.nn.Module):
     def __init__(self, theta:float, d_k :int, max_seq_len:int, device=None, dtype=None):
