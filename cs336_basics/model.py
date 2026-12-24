@@ -22,8 +22,8 @@ class Linear(torch.nn.Module):
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
 
-        return einsum(input, self.weights, "batch seq in_features, out_features in_features -> batch seq out_features") 
-
+        # return einsum(input, self.weights, "batch seq in_features, out_features in_features -> batch seq out_features") 
+        return einsum(input, self.weights,"... in_features, out_features in_features -> ... out_features")
 
 
 class Embedding(torch.nn.Module):
@@ -145,16 +145,18 @@ def scaled_dot_product_attention(Q: torch.Tensor, K: torch.Tensor, V: torch.Tens
     return attention
 
 class MultiheadSelfAttention(torch.nn.Module):
-    def __init__(self, d_model: int, num_heads: int, q_proj_weight: torch.Tensor, k_proj_weight: torch.Tensor, v_proj_weight: torch.Tensor, o_proj_weight: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
+    def __init__(self, d_model: int, num_heads: int, q_proj_weight=None, k_proj_weight=None, v_proj_weight=None, o_proj_weight=None, theta=None, max_seq_len=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.d_model = d_model
         self.num_heads = num_heads
         self.d_k = self.d_v = d_model // num_heads
-        self.q_proj_weight = q_proj_weight
-        self.k_proj_weight = k_proj_weight
-        self.v_proj_weight = v_proj_weight
-        self.o_proj_weight = o_proj_weight
+
+        self.q_proj = Linear(self.d_model, self.num_heads * self.d_k, q_proj_weight, **factory_kwargs)
+        self.k_proj = Linear(self.d_model, self.num_heads * self.d_k, k_proj_weight, **factory_kwargs)
+        self.v_proj = Linear(self.d_model, self.num_heads * self.d_k, v_proj_weight, **factory_kwargs)
+        self.o_proj = Linear(self.num_heads * self.d_k, self.d_model, o_proj_weight, **factory_kwargs)
+
         self.theta = theta
 
         self.max_seq_len = max_seq_len
@@ -173,14 +175,16 @@ class MultiheadSelfAttention(torch.nn.Module):
         seq_len = x.size(-2)
         # Project the input to Q, K, V
         # here H d_k = d_model by choice
-        Q = einsum(x, self.q_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
-        K = einsum(x, self.k_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
-        V = einsum(x, self.v_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        #Q = einsum(x, self.q_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        #K = einsum(x, self.k_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        #V = einsum(x, self.v_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
 
-        Q = rearrange(Q,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
-        K = rearrange(K,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
-        V = rearrange(V,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
-
+        #Q = rearrange(Q,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        #K = rearrange(K,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        #V = rearrange(V,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        Q = self.q_proj(x)
+        K = self.k_proj(x)
+        V = self.v_proj(x)
         # Apply RoPE if theta and max_seq_len are provided
         if self.theta is not None and self.max_seq_len is not None:
             if token_positions is None:
@@ -193,7 +197,7 @@ class MultiheadSelfAttention(torch.nn.Module):
         attention_output = scaled_dot_product_attention(Q, K, V, mask=causal_mask)
         # Concatenate heads and project to output
         attention_output_concat = rearrange(attention_output, "... num_heads seq d_v -> ... seq (num_heads d_v)")
-        output = einsum(attention_output_concat, self.o_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
+        output = self.o_proj(attention_output_concat)
 
         return output
 
