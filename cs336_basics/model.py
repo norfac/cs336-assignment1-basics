@@ -203,7 +203,7 @@ class MultiheadSelfAttention(torch.nn.Module):
 ### 3.5 the full transformer LM
 # pre-norm transformer block
 class TransformerBlock(torch.nn.Module):
-    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor] | None, theta : float | None, max_seq_len: int | None, device=None, dtype=None):
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor] | None, theta : float | None, max_seq_len: int | None = None, device=None, dtype=None):
     #  torch.Tensor, w1_weight: torch.Tensor, w2_weight: torch.Tensor, w3_weight: torch.Tensor, rmsnorm_weights: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
@@ -267,7 +267,7 @@ def run_transformer_lm(
 ) -> Float[Tensor, " batch_size sequence_length vocab_size"]:
 '''
 class TransformerLM(torch.nn.Module):
-    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor] | None,  device=None, dtype=None):
+    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor] | None = None,  device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.vocab_size = vocab_size
@@ -295,7 +295,8 @@ class TransformerLM(torch.nn.Module):
                     if key.startswith(f"layers.{i}.")
                 },
                 theta=rope_theta,
-                max_seq_len=context_length
+                max_seq_len=context_length,
+                **factory_kwargs,
             )
             for i in range(num_layers)
         ])
@@ -309,13 +310,13 @@ class TransformerLM(torch.nn.Module):
         # 2 Pass the embeddings through the transformer blocks.
         # 3 Project the final hidden states to the vocabulary size to get logits for each token.
 
-        x = self.embedding.forward(in_indices)
+        x = self.embedding(in_indices)
 
         for block in self.transformer_blocks:
             x = block.forward(x)
 
-        logits = self.final_RMSNorm.forward(x)
-        logits = self.final_projection.forward(logits)
+        logits = self.final_RMSNorm(x)
+        logits = self.final_projection(logits)
 
         return logits
 
