@@ -187,8 +187,8 @@ class MultiheadSelfAttention(torch.nn.Module):
         if self.theta is not None and self.max_seq_len is not None:
             if token_positions is None:
                 token_positions = torch.arange(seq_len, device=x.device)
-            Q = self.rotary_embedding.forward(Q, token_positions)
-            K = self.rotary_embedding.forward(K, token_positions)
+            Q = self.rotary_embedding(Q, token_positions)
+            K = self.rotary_embedding(K, token_positions)
 
                 
         causal_mask = torch.tril(torch.ones((seq_len, seq_len), device=x.device)).unsqueeze(0).unsqueeze(0)
@@ -203,7 +203,7 @@ class MultiheadSelfAttention(torch.nn.Module):
 ### 3.5 the full transformer LM
 # pre-norm transformer block
 class TransformerBlock(torch.nn.Module):
-    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor] | None, theta : float | None, max_seq_len: int | None = None, device=None, dtype=None):
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor] | None=None, theta : float | None=None, max_seq_len: int | None=None, device=None, dtype=None):
     #  torch.Tensor, w1_weight: torch.Tensor, w2_weight: torch.Tensor, w3_weight: torch.Tensor, rmsnorm_weights: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
@@ -240,12 +240,12 @@ class TransformerBlock(torch.nn.Module):
         # 5 Apply the feed-forward network to the normalized result from step 4.
         # 6 Add the feed-forward output to the result of step 3 (residual connection).
 
-        x_norm1 = self.rmsnorm1.forward(x)
-        attention_output = self.attention.forward(x_norm1, token_positions)
+        x_norm1 = self.rmsnorm1(x)
+        attention_output = self.attention(x_norm1, token_positions)
         x_residual1 = x + attention_output
 
-        x_norm2 = self.rmsnorm2.forward(x_residual1)
-        feed_forward_output = self.feed_forward.forward(x_norm2)
+        x_norm2 = self.rmsnorm2(x_residual1)
+        feed_forward_output = self.feed_forward(x_norm2)
         x_residual2 = x_residual1 + feed_forward_output
 
         return x_residual2
@@ -267,7 +267,7 @@ def run_transformer_lm(
 ) -> Float[Tensor, " batch_size sequence_length vocab_size"]:
 '''
 class TransformerLM(torch.nn.Module):
-    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor] | None = None,  device=None, dtype=None):
+    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor] | None=None,  device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.vocab_size = vocab_size
@@ -313,7 +313,7 @@ class TransformerLM(torch.nn.Module):
         x = self.embedding(in_indices)
 
         for block in self.transformer_blocks:
-            x = block.forward(x)
+            x = block(x)
 
         logits = self.final_RMSNorm(x)
         logits = self.final_projection(logits)
