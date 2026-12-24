@@ -102,16 +102,16 @@ class RotaryEmbedding(torch.nn.Module):
         # (d_k/2, 1)
         self.freqs = self.theta ** (torch.arange(0, self.d_k, 2, device=device) / self.d_k)
 
-        self.rotation_matrix = torch.zeros((self.max_seq_len, self.d_k), device=device)
-
         # (seq_len, 1)
         position_ids = torch.arange(max_seq_len, device=self.device).unsqueeze(0)
 
         # (seq_len, d_k/2)
         angles = position_ids.unsqueeze(-1) / self.freqs.unsqueeze(0)
-        
-        self.cos = torch.cos(angles)
-        self.sin = torch.sin(angles)
+
+        # make cos, sin registered buffers for the forward pass
+        self.register_buffer("cos", torch.cos(angles), persistent=False)
+        self.register_buffer("sin", torch.sin(angles), persistent=False)
+       
         
     def forward(self, x: torch.Tensor, token_positions: torch.Tensor) -> torch.Tensor:
         # x shape: (batch_size, seq_len, d_k)
@@ -175,9 +175,6 @@ class MultiheadSelfAttention(torch.nn.Module):
         seq_len = x.size(-2)
         # Project the input to Q, K, V
         # here H d_k = d_model by choice
-        #Q = einsum(x, self.q_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
-        #K = einsum(x, self.k_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
-        #V = einsum(x, self.v_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
         Q = self.q_proj(x)
         K = self.k_proj(x)
         V = self.v_proj(x)
