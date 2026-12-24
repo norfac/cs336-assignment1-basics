@@ -178,13 +178,14 @@ class MultiheadSelfAttention(torch.nn.Module):
         #Q = einsum(x, self.q_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
         #K = einsum(x, self.k_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
         #V = einsum(x, self.v_proj_weight, "... seq d_model, Hd_k d_model -> ... seq Hd_k")
-
-        #Q = rearrange(Q,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
-        #K = rearrange(K,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
-        #V = rearrange(V,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
         Q = self.q_proj(x)
         K = self.k_proj(x)
         V = self.v_proj(x)
+        
+        Q = rearrange(Q,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        K = rearrange(K,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+        V = rearrange(V,"... seq (head d_k) -> ... head seq d_k", head=self.num_heads)
+      
         # Apply RoPE if theta and max_seq_len are provided
         if self.theta is not None and self.max_seq_len is not None:
             if token_positions is None:
