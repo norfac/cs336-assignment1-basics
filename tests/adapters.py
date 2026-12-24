@@ -11,7 +11,7 @@ from jaxtyping import Bool, Float, Int
 from torch import Tensor
 
 import cs336_basics.bpe, cs336_basics.tokenizer
-import cs336_basics.model, cs336_basics.training, cs336_basics.optimizer
+import cs336_basics.model, cs336_basics.training, cs336_basics.optimizer, cs336_basics.data
 
 def run_linear(
     d_in: int,
@@ -437,7 +437,7 @@ def run_get_batch(
         is the sampled input sequences, and the second tuple item is the corresponding
         language modeling labels.
     """
-    raise NotImplementedError
+    return cs336_basics.data.data_loading(dataset, batch_size, context_length, device)
 
 
 def run_softmax(in_features: Float[Tensor, " ..."], dim: int) -> Float[Tensor, " ..."]:
@@ -539,7 +539,7 @@ def run_save_checkpoint(
             we've completed.
         out (str | os.PathLike | BinaryIO | IO[bytes]): Path or file-like object to serialize the model, optimizer, and iteration to.
     """
-    raise NotImplementedError
+    return cs336_basics.data.save_checkpoint(model, optimizer, iteration, out)
 
 
 def run_load_checkpoint(
@@ -560,7 +560,7 @@ def run_load_checkpoint(
     Returns:
         int: the previously-serialized number of iterations.
     """
-    raise NotImplementedError
+    return cs336_basics.data.load_checkpoint(src, model, optimizer)
 
 
 def get_tokenizer(
