@@ -2,13 +2,19 @@ import torch
 from einops import rearrange, einsum
 
 class Linear(torch.nn.Module):
-    def __init__(self, in_features:int, out_features:int, weights, device=None, dtype=None):
+    def __init__(self, in_features:int, out_features:int, weights=None, device=None, dtype=None):
         self.in_features = in_features
         self.out_features = out_features
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
-        self.weights = weights
+
         # no bias for now
+
+        if weights is not None:
+            self.weights = torch.nn.Parameter(weights.detach().clone())
+        else:
+            self.weights = torch.nn.Parameter(torch.empty((out_features, in_features), **factory_kwargs))
+            torch.nn.init.xavier_uniform_(self.weights)
 
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
