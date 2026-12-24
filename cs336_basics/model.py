@@ -80,9 +80,9 @@ class SwiGLU(torch.nn.Module):
         super().__init__()
         self.d_model = d_model
         self.d_ff = d_ff
-        self.w1 = Linear(self.d_model, self.d_ff, w1_weight)
-        self.w2 = Linear(self.d_ff, self.d_model, w2_weight) # pay attention to the dimensions here 
-        self.w3 = Linear(self.d_model, self.d_ff, w3_weight)
+        self.w1 = Linear(self.d_model, self.d_ff, w1_weight, **factory_kwargs)
+        self.w2 = Linear(self.d_ff, self.d_model, w2_weight, **factory_kwargs) # pay attention to the dimensions here 
+        self.w3 = Linear(self.d_model, self.d_ff, w3_weight, **factory_kwargs)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
 
