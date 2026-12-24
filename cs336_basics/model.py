@@ -14,7 +14,10 @@ class Linear(torch.nn.Module):
             self.weights = torch.nn.Parameter(weights.detach().clone().to(**factory_kwargs))
         else:
             self.weights = torch.nn.Parameter(torch.empty((out_features, in_features), **factory_kwargs))
-            torch.nn.init.trunc_normal_(self.weights)
+
+            # see notes for why the Xavier variance is needed here
+            std = (2 / (in_features + out_features)) ** 0.5
+            torch.nn.init.trunc_normal_(self.weights, mean=0, std=std,a=-3 * std, b=3 * std)
 
 
     def forward(self, input: torch.Tensor) -> torch.Tensor:
@@ -56,7 +59,7 @@ class RMSNorm(torch.nn.Module):
         if weights is not None:
             self.learned_para = torch.nn.Parameter(weights.detach().clone().to(**factory_kwargs))
         else:
-            self.learned_para = torch.nn.Parameter(torch.ones(d_model, dtype=torch.float32))
+            self.learned_para = torch.nn.Parameter(torch.ones(d_model, **factory_kwargs))
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         # x shape: (batch_size, seq_len, d_model)
@@ -72,19 +75,18 @@ def SiLU(x):
 
 
 class SwiGLU(torch.nn.Module):
-    def __init__(self, d_model, d_ff, w1_weight, w2_weight, w3_weight, device=None, dtype=None):
+    def __init__(self, d_model, d_ff, w1_weight=None, w2_weight=None, w3_weight=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.d_model = d_model
         self.d_ff = d_ff
         self.w1 = Linear(self.d_model, self.d_ff, w1_weight)
-        self.w2 = Linear(self.d_model, self.d_ff, w2_weight)
+        self.w2 = Linear(self.d_ff, self.d_model, w2_weight) # pay attention to the dimensions here 
         self.w3 = Linear(self.d_model, self.d_ff, w3_weight)
 
-    # GLU(x, W_1, W_2) = sigmoid(x @ W_1) * (x @ W_2)
     def forward(self, x: torch.Tensor) -> torch.Tensor:
 
-        return self.w2.forward(SiLU(self.w1.forward(x)) * self.w3.forward(x))
+        return self.w2(SiLU(self.w1(x)) * self.w3(x))
 
 class RotaryEmbedding(torch.nn.Module):
     def __init__(self, theta:float, d_k :int, max_seq_len:int, device=None, dtype=None):
