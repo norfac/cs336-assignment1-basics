@@ -203,29 +203,33 @@ class MultiheadSelfAttention(torch.nn.Module):
 ### 3.5 the full transformer LM
 # pre-norm transformer block
 class TransformerBlock(torch.nn.Module):
-    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor], theta : float | None, max_seq_len: int | None, device=None, dtype=None):
+    def __init__(self, d_model: int, num_heads: int, d_ff: int, weights: dict[str, torch.Tensor] | None, theta : float | None, max_seq_len: int | None, device=None, dtype=None):
     #  torch.Tensor, w1_weight: torch.Tensor, w2_weight: torch.Tensor, w3_weight: torch.Tensor, rmsnorm_weights: torch.Tensor, theta=None, max_seq_len=None, device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.d_model = d_model
         self.num_heads = num_heads
         self.d_ff = d_ff
-        self.weights = weights
+        
+        if weights is None:
+            weights = {}
+        
         self.theta = theta
         self.max_seq_len = max_seq_len
 
         # Initialize the submodules
         self.attention = MultiheadSelfAttention(d_model, 
                                             num_heads,
-                                            weights['attn.q_proj.weight'], 
-                                            weights['attn.k_proj.weight'], 
-                                            weights['attn.v_proj.weight'], 
-                                            weights['attn.output_proj.weight'], 
+                                            weights.get('attn.q_proj.weight'), 
+                                            weights.get('attn.k_proj.weight'), 
+                                            weights.get('attn.v_proj.weight'), 
+                                            weights.get('attn.output_proj.weight'), 
                                             theta=theta, max_seq_len=max_seq_len,
+                                            **factory_kwargs,
                                         )
-        self.feed_forward = SwiGLU(d_model, d_ff, weights['ffn.w1.weight'], weights['ffn.w2.weight'], weights['ffn.w3.weight'])
-        self.rmsnorm1 = RMSNorm(d_model, eps=1e-5, weights=weights['ln1.weight'])
-        self.rmsnorm2 = RMSNorm(d_model, eps=1e-5, weights=weights['ln2.weight'])
+        self.feed_forward = SwiGLU(d_model, d_ff, weights.get('ffn.w1.weight'), weights.get('ffn.w2.weight'), weights.get('ffn.w3.weight'),  **factory_kwargs)
+        self.rmsnorm1 = RMSNorm(d_model, eps=1e-5, weights=weights.get('ln1.weight'), **factory_kwargs)
+        self.rmsnorm2 = RMSNorm(d_model, eps=1e-5, weights=weights.get('ln2.weight'), **factory_kwargs)
 
     def forward(self, x: torch.Tensor, token_positions=None) -> torch.Tensor:
         # Pre-norm transformer block
@@ -263,7 +267,7 @@ def run_transformer_lm(
 ) -> Float[Tensor, " batch_size sequence_length vocab_size"]:
 '''
 class TransformerLM(torch.nn.Module):
-    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor],  device=None, dtype=None):
+    def __init__(self, vocab_size: int, context_length: int,  d_model: int, num_layers: int, num_heads: int, d_ff: int, rope_theta: float, weights: dict[str, torch.Tensor] | None,  device=None, dtype=None):
         factory_kwargs = {'device': device, 'dtype': dtype}
         super().__init__()
         self.vocab_size = vocab_size
@@ -271,12 +275,15 @@ class TransformerLM(torch.nn.Module):
         self.num_heads = num_heads
         self.d_ff = d_ff
         self.num_layers = num_layers
-        self.weights = weights
+       
+        if weights is None:
+            weights = {}
+
         self.theta = rope_theta
         self.max_seq_len = context_length
 
         # Initialize the submodules
-        self.embedding = Embedding(vocab_size, d_model, weights['token_embeddings.weight'])
+        self.embedding = Embedding(vocab_size, d_model, weights.get('token_embeddings.weight'), **factory_kwargs)
         self.transformer_blocks = torch.nn.ModuleList([
             TransformerBlock(
                 d_model,
@@ -293,8 +300,8 @@ class TransformerLM(torch.nn.Module):
             for i in range(num_layers)
         ])
 
-        self.final_RMSNorm = RMSNorm(d_model, eps=1e-5, weights=weights['ln_final.weight'])
-        self.final_projection = Linear(d_model, vocab_size, weights['lm_head.weight'])
+        self.final_RMSNorm = RMSNorm(d_model, eps=1e-5, weights=weights.get('ln_final.weight'), **factory_kwargs)
+        self.final_projection = Linear(d_model, vocab_size, weights.get('lm_head.weight'), **factory_kwargs)
 
 
     def forward(self, in_indices: torch.Tensor) -> torch.Tensor:
