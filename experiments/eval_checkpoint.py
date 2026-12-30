@@ -46,7 +46,7 @@ def eval_checkpoint(model_step, batch_size=16, num_batches=50, device='cpu', tes
     # set the random seed for ensuring every checkpoint sees identical validation batches
     np.random.seed(42)
     val_loss = evaluate(model, val_data, batch_size, context_length, device='cpu', num_batches=num_batches)
-    print(f"Validation loss loading checkpoint {MODEL_NAME}: {val_loss:.6f}")
+    #print(f"Validation loss loading checkpoint {MODEL_NAME}: {val_loss:.6f}")
 
     # generate 200 new tokens from the Lily prompt
     if test_prompt:
@@ -76,3 +76,9 @@ offset_est = l_1000 + (l_1000 - l_500) / (2 ** beta_eff - 1)
 l_1500_est = offset_est + (l_1000 - offset_est) * pow(1500/1000, -beta_eff)
 print(f"Estimated validation loss at step 1500: {l_1500_est:.6f}")
 print(f"Actual validation loss at step 1500: {eval_checkpoint(1500):.6f}")
+print()
+
+eval_loss = {}
+for s in [2000, 2500, 3000, 3500, 4000]:
+    eval_loss[s] = eval_checkpoint(s)
+    print(f"Validation loss at step {s}: {eval_loss[s]:.6f}")
