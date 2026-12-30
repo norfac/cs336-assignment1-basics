@@ -4,11 +4,9 @@ import typing
 import os
 
 def data_loading(x, batch_size, context_length, device):
-
-    sampled_index = np.random.choice(list(range(len(x) - context_length)), batch_size, replace=False)
-
-    sampled_seqs = torch.zeros((batch_size, context_length), device=device)
-    next_token_targets = torch.zeros((batch_size, context_length), device=device)
+    sampled_index = np.random.choice(len(x) - context_length, size=batch_size)
+    sampled_seqs = torch.zeros((batch_size, context_length), dtype=torch.long, device=device)
+    next_token_targets = torch.zeros((batch_size, context_length), dtype=torch.long, device=device)
 
     for i in range(batch_size):
         sampled_seqs[i] = torch.as_tensor(x[sampled_index[i] : sampled_index[i]+context_length], dtype=torch.long, device=device)
