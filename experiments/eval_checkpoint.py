@@ -14,7 +14,7 @@ CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
 
 # load model checkpoint
 
-def eval_checkpoint(model_step, batch_size=50, device='cpu', test_prompt=False):
+def eval_checkpoint(model_step, batch_size=16, num_batches=50, device='cpu', test_prompt=False):
     vocab_size = 256
     context_length = 128
     batch_size = batch_size
@@ -36,13 +36,6 @@ def eval_checkpoint(model_step, batch_size=50, device='cpu', test_prompt=False):
     current_iteration = load_checkpoint(CHECKPOINT_DIR / MODEL_NAME, model, optimizer)
     assert current_iteration == model_step, f"Expected iteration {model_step}, but got {current_iteration}"
 
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-
-    current_iteration = load_checkpoint(CHECKPOINT_DIR / MODEL_NAME, model, optimizer)
-
-    #current_model = load_checkpoint(CHECKPOINT_DIR / MODEL_NAME, model, optimizer)
-    assert current_iteration == model_step, f"Expected iteration {model_step}, but got {current_iteration}"
-    # print(model.state_dict())
     # evaluate the validation loss of the model
     val_data = np.fromfile(
         DATA_DIR / "TinyStoriesV2-GPT4-valid.txt",
@@ -52,7 +45,7 @@ def eval_checkpoint(model_step, batch_size=50, device='cpu', test_prompt=False):
 
     # set the random seed for ensuring every checkpoint sees identical validation batches
     np.random.seed(42)
-    val_loss = evaluate(model, val_data, batch_size, context_length, device='cpu', num_batches=20)
+    val_loss = evaluate(model, val_data, batch_size, context_length, device='cpu', num_batches=num_batches)
     print(f"Validation loss loading checkpoint {MODEL_NAME}: {val_loss:.6f}")
 
     # generate 200 new tokens from the Lily prompt
@@ -79,6 +72,7 @@ l_2000 = eval_checkpoint(2000)
 beta_eff = np.log2((l_500 - l_1000) / (l_1000 - l_2000))
 print(f"Effective beta: {beta_eff}")
 
-l_1500_est = l_1000 + (l_1000 - l_500) / (2 ** beta_eff - 1)
+offset_est = l_1000 + (l_1000 - l_500) / (2 ** beta_eff - 1)
+l_1500_est = offset_est + (l_1000 - offset_est) * pow(1500/1000, -beta_eff)
 print(f"Estimated validation loss at step 1500: {l_1500_est:.6f}")
 print(f"Actual validation loss at step 1500: {eval_checkpoint(1500):.6f}")
