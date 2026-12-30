@@ -3,6 +3,7 @@ import os
 from typing import BinaryIO
 
 
+
 def find_chunk_boundaries(
     file: BinaryIO,
     desired_num_chunks: int,
@@ -18,14 +19,11 @@ def find_chunk_boundaries(
     file.seek(0, os.SEEK_END)
     file_size = file.tell()
     file.seek(0)
-
     chunk_size = file_size // desired_num_chunks
-
     # Initial guesses for chunk boundary locations, uniformly spaced
     # Chunks start on previous index, don't include last index
     chunk_boundaries = [i * chunk_size for i in range(desired_num_chunks + 1)]
     chunk_boundaries[-1] = file_size
-
     mini_chunk_size = 4096  # Read ahead by 4k bytes at a time
 
     for bi in range(1, len(chunk_boundaries) - 1):
@@ -33,12 +31,10 @@ def find_chunk_boundaries(
         file.seek(initial_position)  # Start at boundary guess
         while True:
             mini_chunk = file.read(mini_chunk_size)  # Read a mini chunk
-
             # If EOF, this boundary should be at the end of the file
             if mini_chunk == b"":
                 chunk_boundaries[bi] = file_size
                 break
-
             # Find the special token in the mini chunk
             found_at = mini_chunk.find(split_special_token)
             if found_at != -1:
@@ -51,64 +47,23 @@ def find_chunk_boundaries(
 
 
 ###### BPE #########
-
-# Naive implementation
-def count_pairs(words: list[bytes]):
-    # words should not contain special token
-    cnt = {}
-    for word, freq in words:
-        tokens = list(word)
-        for i in range(len(tokens)-1):
-            pair = (tokens[i], tokens[i+1])
-            cnt[pair] = cnt.get(pair, 0) + freq
-
-    return cnt 
-
-def get_most_frequent_pair(cnt: dict[tuple[bytes, bytes], int]): 
-    if not cnt:
-        return None
-   
-    return max(cnt.items(), key=lambda item: (item[1], item[0]))[0]
-
-def merge_pair(words: list[bytes], pair:tuple[bytes, bytes]):
-    if pair is None:
-        return words
-
-    new_words = []
-    bigram = pair[0] + pair[1]
-    #print('bigram', bigram)
-    #print('words[:10], ', words[:10])
-    for tokens, freq in words:
-        #print(tokens)
-        new_tokens = []
-        i = 0
-        #flag = False
-        while i < len(tokens):
-            if (i < len(tokens) - 1) and (tokens[i]==pair[0] and tokens[i+1] == pair[1]):
-                #print(f"found match in: at{i}", tokens)
-                #flag = True
-                new_tokens.append(bigram)
-                #print("add new_tokens: ", bigram)
-                i += 2
-            else:
-                new_tokens.append(tokens[i])
-                i += 1
-        #if flag:
-        #    print("before: ", tokens, freq)
-        #    print("after: ", new_tokens, freq)
-        new_words.append((new_tokens, freq))
-
-    #print("new_words[:10], ", new_words[:10])
-    return new_words
-
-
-
-def pre_tokenize(input_path, vocab):
+'''
+| Stage | Recommended representation |
+|---|---|
+| Read file from disk | `bytes` |
+| Decode text | `str` |
+| Regex pre-tokenization | `str` |
+| Aggregate identical pre-tokens | `dict[str, int]` |
+| Convert unique pre-tokens to UTF-8 | `bytes` |
+| Initialize BPE token sequences | `list[bytes]` |
+| Perform BPE merges | `list[bytes]` |
+| Final vocabulary | `dict[int, bytes]` |
+'''
+def pre_tokenize(input_path) -> dict[str, int]:
     import regex as re
     PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 
-    words = []
-    cnt = {}
+    word_count = {}
     with open(input_path, "rb") as f:
         num_processes = 1
         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
@@ -121,19 +76,100 @@ def pre_tokenize(input_path, vocab):
             
             for txt in clean_text:
                 for word in txt:
-                    key = []
-                    for ch in list(word):
-                        key.extend(list(ch.encode("utf-8")))
-                
+                    word_count[word] = word_count.get(word, 0) + 1
+                    
+    return word_count
 
-                    cnt[tuple(key)] = cnt.get(tuple(key), 0) + 1
+def initialize_bpe(word_cnt, vocab):
+    words = [([vocab[b] for b in word.encode("utf-8")], freq) for word, freq in word_cnt.items()] # list[tuple[list[bytes], int]]
+    inverted_index = {} # token pair -> set of word IDs, dict[tuple[bytes, bytes], set[int]]
+    pair_count = {} # token pair -> count of occurrences across all words, dict[tuple[bytes, bytes], int]
 
-    for key in cnt:
-        words.append(([vocab[l] for l in key], cnt[key]))
-               
-    return words
+    for word_id, (tokens, freq) in enumerate(words):
+        for i in range(len(tokens)-1):
+            pair = (tokens[i], tokens[i+1])
+            if pair not in inverted_index:
+                inverted_index[pair] = set()
+            inverted_index[pair].add(word_id)
+            pair_count[pair] = pair_count.get(pair, 0) + freq
+
+    return words, inverted_index, pair_count
+
+def count_pairs(words):
+    # words should not contain special token
+    cnt = {}
+    for word, freq in words:
+        tokens = list(word)
+        for i in range(len(tokens)-1):
+            pair = (tokens[i], tokens[i+1])
+            cnt[pair] = cnt.get(pair, 0) + freq
+    return cnt 
+
+def get_most_frequent_pair(cnt: dict[tuple[bytes, bytes], int]): 
+    if not cnt:
+        return None
+   
+    return max(cnt.items(), key=lambda item: (item[1], item[0]))[0]
+
+def merge_pair(word: list[bytes], pair:tuple[bytes, bytes]):
     
+    if pair is None:
+        return word
+    bigram = pair[0] + pair[1]
+    new_word = []
+    i = 0
+    while i < len(word):
+        if (i < len(word) - 1) and (word[i]==pair[0] and word[i+1] == pair[1]):
+            new_word.append(bigram)
+            #print("add new_tokens: ", bigram)
+            i += 2
+        else:
+            new_word.append(word[i])
+            i += 1
+
+    return new_word
+
+def update_bpe(words, pair, inverted_index, pair_count):
+    '''
+    	Perform incremental bookkeeping for a selected pair, mutable global BPE state
+        For each affected word, we need to maintain three invariants:
+        - words contains the latest tokenization at the same word ID.
+        - pair_count contains the correct weighted pair frequencies.
+        - inverted_index contains exactly the word IDs in which each pair occurs.
+    '''
+
+    # shallow copy needed for safe iteration
+    affected_word_ids = inverted_index.get(pair, set()).copy()
+
+    for word_id in affected_word_ids:
+        cnt_before = count_pairs([words[word_id]])
+        word, freq = words[word_id]
+
+        new_word = merge_pair(word, pair)
+       
+        words[word_id] = (new_word, freq)
+        cnt_after = count_pairs([words[word_id]])
+
+        for k in cnt_before.keys() | cnt_after.keys():
+            pair_count[k] = pair_count.get(k, 0) - (cnt_before.get(k, 0) - cnt_after.get(k, 0))
+            if pair_count[k] == 0:
+                pair_count.pop(k, None)
+
+        for k in cnt_before.keys() ^ cnt_after.keys(): # set symmetric difference
+            if k in cnt_after:
+                inverted_index.setdefault(k, set()).add(word_id)
+            else:
+                inverted_index[k].discard(word_id)
+                if not inverted_index[k]:
+                    inverted_index.pop(k, None)
+            
+    return words, inverted_index, pair_count
+
 #### main runner ######
+# pre_tokenize() — raw file → Unicode strings → regex splitting → word frequencies.
+# initialize_bpe() — unique words → UTF-8 bytes → initial token sequences and pair statistics.
+# train_bpe() — iteratively merge byte tokens.
+
 def train_bpe(
     input_path: str | os.PathLike,
     vocab_size: int,
@@ -146,28 +182,20 @@ def train_bpe(
     curr_vocab_size = 256
     vocab = {n: bytes([n]) for n in range(256)}
     
-    n_steps = vocab_size - curr_vocab_size - len(special_tokens)
-    words = pre_tokenize(input_path, vocab)
+    word_cnt = pre_tokenize(input_path)
+    words, inverted_index, pair_count = initialize_bpe(word_cnt, vocab)
+    
     merges = []
-  
-    for s in range(n_steps):
-        #while curr_vocab_size > vocab_size:
-        # merge to reduce vocab size
-        cnt = count_pairs(words)
 
-        pair = get_most_frequent_pair(cnt)
-       
-        words_after_merge = merge_pair(words, pair)
-
-        if pair is not None:
-            assert words_after_merge != words, f"BUG in merge"
-        
-        #if s == 0:
-        #    print("pair, cnt before, cnt after: ", pair, cnt[pair], count_pairs(words_after_merge)[pair])
+    n_steps = vocab_size - curr_vocab_size - len(special_tokens)  
+    
+    for i in range(n_steps):
+        pair = get_most_frequent_pair(pair_count)
+        words, inverted_index, pair_count = update_bpe(words, pair, inverted_index, pair_count)
+    
         merges.append(pair)
         vocab[curr_vocab_size] = pair[0] + pair[1]
         curr_vocab_size += 1
-        words = words_after_merge
 
 
     # append special tokens
