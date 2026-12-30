@@ -1,12 +1,11 @@
 
-import cs336_basics.model, cs336_basics.data, cs336_basics.training
+import cs336_basics.training
 import torch
 from cs336_basics.model import TransformerLM
 from cs336_basics.optimizer import gradient_clipping
-from cs336_basics.data import data_loading, save_checkpoint
+from cs336_basics.data import data_loading, save_checkpoint, load_checkpoint
 from cs336_basics.inference import generate_text
 from cs336_basics.eval import evaluate
-from cs336_basics.training import cross_entropy
 
 from pathlib import Path
 import numpy as np
@@ -21,7 +20,7 @@ CHECKPOINT_DIR.mkdir(exist_ok=True)
 # tokenizer = cs336_basics.tokenizer.Tokenizer(vocab, merges, special_tokens)
 
 
-def training_together(train_data, val_data, device='cpu'):
+def training_together(train_data, val_data, checkpoint=None, device='cpu', verbose=False):
 
     # How you prepare the fixed input/target batch.
     ### train the tokenizer
@@ -51,7 +50,12 @@ def training_together(train_data, val_data, device='cpu'):
     )
     
     optimizer = torch.optim.Adam(model.parameters(), lr=0.001)
-    for step in range(num_steps):
+    if checkpoint is not None:
+        curr_step = load_checkpoint(checkpoint, model, optimizer)
+    else:
+        curr_step = 0
+
+    for step in range(curr_step, curr_step + num_steps):
         x, y = data_loading(
                 train_data,
                 batch_size,
@@ -76,23 +80,22 @@ def training_together(train_data, val_data, device='cpu'):
         
         # 6. Optimizer step
         optimizer.step()
-        # 7. Print loss every 10 steps
-        #if step % 10 == 0:
-        #    print(f"Step {step}, Loss: {loss.item()}")
 
-        if step % 50 == 0:
-            val_loss = evaluate(
-                model, val_data, batch_size,
-                context_length, device
-            )
+        # 7. Print loss every 50 steps
+        if verbose:
+            if step % 500 == 0:
+                val_loss = evaluate(
+                    model, val_data, batch_size,
+                    context_length, device
+                )
 
-            print(
-                f"Step {step} | "
-                f"Train: {loss.item():.4f} | "
-                f"Val: {val_loss:.4f}"
-            )
+                print(
+                    f"Step {step} | "
+                    f"Train: {loss.item():.4f} | "
+                    f"Val: {val_loss:.4f}"
+                )
 
-        # 
+            
         if (step + 1) % 500 == 0 or step + 1 == num_steps:
             save_checkpoint(
                 model,
@@ -101,15 +104,16 @@ def training_together(train_data, val_data, device='cpu'):
                 CHECKPOINT_DIR / f"model_step_{step + 1}.pt"
             )
         
-            prompt = "Once upon a time, there was a little girl named Lily."
-            generated_text = generate_text(
-                model, prompt, max_new_tokens=200,
-                temperature=1.0, device=device
-            )
-            print(f"Step {step} | Generated text:\n{generated_text}\n")
-    # What you’ll measure to confirm learning.
-    # we need to plot the loss vs iteration and we should expect seeing the decreasing loss
-    # loss = cross_entropy(logits, targets)
+            #prompt = "Once upon a time, there was a little girl named Lily."
+            #generated_text = generate_text(
+            #    model, prompt, max_new_tokens=200,
+            #    temperature=1.0, device=device
+            #)
+            # print(f"Step {step} | Generated text:\n{generated_text}\n")
+
+        if step == 3000 or step == 4000:
+            curr_val_loss = evaluate(model, val_data, batch_size, context_length, device=device)
+            print(f"validation loss at step {step}: {curr_val_loss:.6f}")
 
     return
 
@@ -119,8 +123,6 @@ def training_together(train_data, val_data, device='cpu'):
 # Ability to configure and control the various model and optimizer hyperparameters.
 # Memory-efficient loading of large training and validation datasets with np.memmap.
 # Serializing checkpoints to a user-provided path.
-
-
 # For our first real training run, use byte-level tokenization without BPE. You've already implemented the necessary preprocessing in train_tiny.py.
 # Every byte is already a token ID between 0 and 255. No additional tokenizer is needed.
 
@@ -137,7 +139,7 @@ val_data = np.fromfile(
     count=100_000,
 )
 
-print(train_data.shape, train_data.dtype)
-print(val_data.shape, val_data.dtype)
+#print(train_data.shape, train_data.dtype)
+#print(val_data.shape, val_data.dtype)
 
-training_together(train_data, val_data, device='cpu')
+training_together(train_data, val_data, checkpoint=CHECKPOINT_DIR / "model_step_2000.pt", device='cpu', verbose=True)
