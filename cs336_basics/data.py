@@ -9,8 +9,16 @@ def data_loading(x, batch_size, context_length, device):
     next_token_targets = torch.zeros((batch_size, context_length), dtype=torch.long, device=device)
 
     for i in range(batch_size):
-        sampled_seqs[i] = torch.as_tensor(x[sampled_index[i] : sampled_index[i]+context_length], dtype=torch.long, device=device)
-        next_token_targets[i] = torch.as_tensor(x[sampled_index[i] + 1 : sampled_index[i]+ 1 + context_length], dtype=torch.long, device=device) 
+        sampled_seqs[i] = torch.as_tensor(
+            x[sampled_index[i] : sampled_index[i]+context_length].copy(),
+            dtype=torch.long, 
+            device=device
+            )
+        next_token_targets[i] = torch.as_tensor(
+            x[sampled_index[i] + 1 : sampled_index[i]+ 1 + context_length].copy(), 
+            dtype=torch.long, 
+            device=device
+            ) 
 
     return sampled_seqs, next_token_targets
 
