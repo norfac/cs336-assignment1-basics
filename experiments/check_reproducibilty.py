@@ -48,7 +48,7 @@ def compare_metrics(metrics_a, metrics_b):
             else:
                 absdiff_pct =  abs(record_a[key] - record_b[key]) / abs(record_a[key])
                 print(f"Step {step} | {key} | pct_diff={100 * absdiff_pct:.3e}%")
-                assert absdiff_pct < 0.1, f"step {step}: {key}, disagree numerical value"
+                assert absdiff_pct < 1e-3, f"step {step}: {key}, disagree numerical value"
 
             print(f"step {step}: {key} OK")
 
@@ -70,7 +70,7 @@ def compare_model_parameters(ckpt_a, ckpt_b):
         # Check exact equality
 
         # Print results
-        
+
 metrics_a = load_metrics(RUN_A)
 metrics_b = load_metrics(RUN_B)
 compare_metrics(metrics_a, metrics_b)

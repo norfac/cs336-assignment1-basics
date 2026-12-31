@@ -1,5 +1,7 @@
 import torch
 from einops import rearrange, einsum
+from cs336_basics.config import TrainConfig
+
 
 class Linear(torch.nn.Module):
     def __init__(self, in_features:int, out_features:int, weights=None, device=None, dtype=None):
@@ -320,3 +322,17 @@ class TransformerLM(torch.nn.Module):
 
         return logits
 
+
+def build_model(config: TrainConfig) -> TransformerLM:
+    model = TransformerLM(
+            vocab_size=config.vocab_size,
+            context_length=config.context_length,
+            d_model=config.d_model,
+            num_layers=config.num_layers,
+            num_heads=config.num_heads,
+            d_ff=config.d_ff,
+            rope_theta=config.rope_theta,
+            device=config.device, 
+        )
+    
+    return model

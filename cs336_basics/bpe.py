@@ -213,7 +213,7 @@ def train_bpe(
     merges = []
     n_steps = vocab_size - curr_vocab_size - len(special_tokens)  
     
-    for i in range(n_steps):
+    for i in range(1, n_steps+1):
         pair = get_most_frequent_pair(pair_count)
         if pair is None:
             break
@@ -246,10 +246,6 @@ if __name__ == "__main__":
     vocab_size = 270
     special_tokens = ["<|endoftext|>"]
 
-    #print(vocab_size)
-
     vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
 
-    #print("merges: ", merges)
-
-    #print("vocab after merge: ", vocab)
+    
