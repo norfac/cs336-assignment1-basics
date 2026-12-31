@@ -3,7 +3,7 @@ import time
 
 from cs336_basics.bpe import train_bpe
 from cs336_basics.tokenizer import Tokenizer
-from cs336_basics.pretokenization_example import find_chunk_boundaries
+from cs336_basics.bpe import find_chunk_boundaries
 from pathlib import Path
 import numpy as np
 
@@ -36,26 +36,32 @@ if __name__ == "__main__":
     start_time = time.perf_counter()
     print(f"start time: {start_time:.2f} seconds")
 
-    ouput_size = 0
-    with open(OUTPUT_VALID_PATH, 'wb') as g:
-        with open(INPUT_VALID_DATA_PATH, 'rb') as f:
-            boundaries = find_chunk_boundaries(f, 5, b"<|endoftext|>")
+    
+    for input_path, output_path, num_chunks in [
+            (INPUT_VALID_DATA_PATH, OUTPUT_VALID_PATH, 5),
+            (INPUT_TRAIN_DATA_PATH, OUTPUT_TRAIN_PATH, 512),
+        ]:
+
+        output_size = 0
+        with open(output_path, 'wb') as g:
+            with open(input_path, 'rb') as f:
+                boundaries = find_chunk_boundaries(f, 512, b"<|endoftext|>")
+                
+                for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
+                    f.seek(start)
+                    chunk = f.read(end - start).decode("utf-8")
             
-            for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
-                f.seek(start)
-                chunk = f.read(end - start).decode("utf-8")
-        
-                print(f"{log_time(start_time)} iter{i} Read raw")
-                encoded_tokens = saved_tokenizer.encode(chunk)
-                decoded_txt = saved_tokenizer.decode(encoded_tokens)
-                assert chunk == decoded_txt, f"roundtrip test failed at iter{i}"
-                print(f"{log_time(start_time)} iter{i} Encoding completed")
+                    print(f"{log_time(start_time)} iter{i} Read raw training data")
+                    encoded_tokens = saved_tokenizer.encode(chunk)
+                    decoded_txt = saved_tokenizer.decode(encoded_tokens)
+                    assert chunk == decoded_txt, f"roundtrip test failed at iter{i}"
+                    print(f"{log_time(start_time)} iter{i} Encoding completed")
 
-                ouput_size += 2 * len(encoded_tokens)
-                encoded_tokens = np.asanyarray(encoded_tokens, dtype=np.uint16)
-                encoded_tokens.tofile(g)
-                 
+                    ouput_size += 2 * len(encoded_tokens)
+                    encoded_tokens = np.asanyarray(encoded_tokens, dtype=np.uint16)
+                    encoded_tokens.tofile(g)
+                    
 
-    assert ouput_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {ouput_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
+        assert output_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {output_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
 
 
