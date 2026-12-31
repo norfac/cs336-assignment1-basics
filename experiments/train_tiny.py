@@ -17,10 +17,9 @@ import time
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
-INPUT_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-valid.txt"
-
-CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
-CHECKPOINT_DIR.mkdir(exist_ok=True)
+#INPUT_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-valid.txt"
+#CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
+#CHECKPOINT_DIR.mkdir(exist_ok=True)
 # vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
 # tokenizer = cs336_basics.tokenizer.Tokenizer(vocab, merges, special_tokens)
 
@@ -118,11 +117,14 @@ def log_metrics(metrics):
 
 
 def train(config):
+    output_dir = Path(__file__).resolve().parents[1] / config.output_dir
+    output_dir.mkdir(parents=True, exist_ok=True)
+      
     # 1. Set random seeds
-    np.random.seed(config.seed)
+    np.random.seed(config.seed) # for batch sampling
+    torch.manual_seed(config.seed) # for model initialization
     
     # 2. Load datasets
-
     train_data, val_data = load_datasets(config.data_dir)
 
     # 3. Build model
@@ -233,9 +235,8 @@ def train(config):
                     model,
                     optimizer,
                     step + 1,
-                    CHECKPOINT_DIR / f"model_step_{step + 1}.pt"
+                    output_dir / f"model_step_{step + 1}.pt"
                 )
-        
 
     return
 
