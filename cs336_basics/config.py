@@ -62,5 +62,18 @@ class TrainConfig:
         return int(self.num_steps * self.warmup_ratio)
 
     @classmethod
-    def from_json():
-        return 
+    def from_json(cls, config_path):
+        with open(config_path, "r", encoding="utf-8") as f:
+            config = json.load(f)
+        config["data_dir"] = Path(config["data_dir"])
+        config["adam_betas"] = tuple(config["adam_betas"])
+
+        return cls(**config)
+
+    def save_json(self, config_path):
+        config = asdict(self)
+        config["data_dir"] = str(self.data_dir)
+
+        with open(config_path, "w", encoding="utf-8") as f:
+            json.dump(config, f, indent=4)
+        
