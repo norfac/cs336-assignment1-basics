@@ -1,17 +1,22 @@
 import torch
 
 @torch.no_grad()
-def generate_text(model, prompt, max_new_tokens=200,
+def generate_text(model, tokenizer, prompt, max_new_tokens=200,
              temperature=1.0, device="cpu"):
 
+    if temperature <= 0:
+        raise ValueError("Temperature must be positive")
+
+    was_training = model.training
     model.eval()
 
     tokens = torch.tensor(
-        list(prompt.encode("utf-8")),
+        tokenizer.encode(prompt),
         dtype=torch.long,
         device=device
     ).unsqueeze(0)
 
+    eot_id = tokenizer.reverse_vocab[b"<|endoftext|>"]
     for _ in range(max_new_tokens):
         # 1. Restrict input to context window
         context = tokens[:, -model.max_seq_len:]
@@ -27,8 +32,9 @@ def generate_text(model, prompt, max_new_tokens=200,
         # 6. Append to complete history using torch.cat
         tokens = torch.cat((tokens, next_token), dim=1)
 
-    model.train()
+        if next_token.item() == eot_id:
+            break
+        
+    model.train(was_training)
 
-    return bytes(tokens[0].tolist()).decode(
-        "utf-8", errors="replace"
-    )
+    return tokenizer.decode(tokens[0].tolist())
