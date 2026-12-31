@@ -1,6 +1,12 @@
 
-import cs336_basics.training
+import time
 import torch
+from pathlib import Path
+import numpy as np
+import json
+from dataclasses import dataclass, asdict
+
+import cs336_basics.training
 from cs336_basics.model import TransformerLM
 from cs336_basics.optimizer import gradient_clipping
 from cs336_basics.data import data_loading, save_checkpoint, load_checkpoint
@@ -8,15 +14,7 @@ from cs336_basics.inference import generate_text
 from cs336_basics.eval import evaluate
 from cs336_basics.optimizer import AdamW, learning_rate_schedule
 
-
-from pathlib import Path
-import numpy as np
-
-from dataclasses import dataclass
-import time
-
-DATA_DIR = Path(__file__).resolve().parents[1] / "data"
-
+#DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 #INPUT_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-valid.txt"
 #CHECKPOINT_DIR = Path(__file__).resolve().parents[1] / "checkpoints"
 #CHECKPOINT_DIR.mkdir(exist_ok=True)
@@ -61,6 +59,7 @@ class TrainConfig:
     # Runtime environment
     device: str = "cpu"
     seed: int = 42
+    val_seed: int = 43
 
     data_dir: Path = (
     Path(__file__).resolve().parents[1]
@@ -105,14 +104,21 @@ def build_model(config: TrainConfig) -> TransformerLM:
     return model
 
 
-def log_metrics(metrics):
+def log_metrics(metrics, output_dir):
+    none_val_formatter = lambda v: f"{v:.4f}" if v is not None else "—"
+    val_str = none_val_formatter(metrics['val_loss'])
+    train_str = none_val_formatter(metrics['train_loss'])
+
     print(
         f"Step {metrics["step"]} | "
-        f"Train: {metrics['train_loss']:.4f} | "
-        f"Val: {metrics['val_loss']:.4f} | "
+        f"Train: {train_str} | "
+        f"Val: {val_str} | "
         f"LR : {metrics['lr']:.3e} | "
         f"{metrics['speed']:.2f}k tok/s "
     )
+     # Save to disk
+    with open(output_dir / "metrics.jsonl", "a") as f:
+        f.write(json.dumps(metrics, allow_nan=False) + "\n")
 
 
 def train(config):
@@ -120,8 +126,10 @@ def train(config):
     output_dir.mkdir(parents=True, exist_ok=True)
       
     # 1. Set random seeds
-    np.random.seed(config.seed) # for batch sampling
-    torch.manual_seed(config.seed) # for model initialization
+    train_rng = np.random.default_rng(config.seed)
+    torch.manual_seed(config.seed)
+    #np.random.seed(config.seed) # for batch sampling
+    #torch.manual_seed(config.seed) # for model initialization
     
     # 2. Load datasets
     train_data, val_data = load_datasets(config.data_dir)
@@ -141,6 +149,10 @@ def train(config):
     # 5. Resume from checkpoint if applicable
 
     checkpoint = config.resume_from
+
+    if config.resume_from is None:
+        save_config(config, output_dir)
+
     if checkpoint is not None:
         start_step = load_checkpoint(checkpoint, model, optimizer)
     else:
@@ -151,7 +163,7 @@ def train(config):
     loss_count = 0
 
     start_time = curr_time = time.perf_counter()
-    
+
 
     for step in range(start_step, config.num_steps):
 
@@ -168,6 +180,7 @@ def train(config):
                     config.batch_size,
                     config.context_length,
                     device=config.device,
+                    rng=train_rng,
                 )
 
         # Clear gradients
@@ -202,8 +215,8 @@ def train(config):
             }
 
             metrics["speed"] = metrics["tokens_per_sec"] / 1_000  # unit = k tokens/sec
-            metrics["train_loss"] = np.nan
-            metrics["val_loss"] = np.nan
+            metrics["train_loss"] = None
+            metrics["val_loss"] = None
 
             if should_log:
                 metrics["train_loss"] = (loss_sum / loss_count).item()
@@ -211,6 +224,7 @@ def train(config):
                 loss_count = 0
 
             if should_eval:
+                val_rng = np.random.default_rng(config.val_seed)
                 metrics["val_loss"] = evaluate(
                     model,
                     val_data,
@@ -218,10 +232,11 @@ def train(config):
                     config.context_length,
                     config.device,
                     num_batches=config.eval_batches,
+                    rng=val_rng,
                 )
 
             # Write a single log entry
-            log_metrics(metrics)
+            log_metrics(metrics, output_dir)
 
             loss_sum.zero_()
             loss_count = 0
@@ -240,6 +255,12 @@ def train(config):
     return
 
 
+def save_config(config: TrainConfig, output_dir: Path):
+    config_dict = asdict(config)
+    config_dict["data_dir"] = str(config.data_dir)
+    with open(output_dir / "config.json", "w") as f:
+        json.dump(config_dict, f, indent=4)
+
 
 if __name__ == "__main__":
 
@@ -251,6 +272,7 @@ if __name__ == "__main__":
         output_dir="checkpoints/bpe_debug",
     )
 
+    #print(asdict(config))
     train(config)
     
     ### sanity check
