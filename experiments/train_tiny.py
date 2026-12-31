@@ -37,6 +37,8 @@ class TrainConfig:
     batch_size: int = 32
     total_tokens: int = 327_680_000
 
+    eval_batch_size: int = 32
+
     # Optimizer hyperparameters
     adam_betas: tuple[float, float] = (0.9, 0.95)
     adam_eps: float = 1e-8
@@ -154,7 +156,7 @@ def train(config):
         save_config(config, output_dir)
 
     if checkpoint is not None:
-        start_step = load_checkpoint(checkpoint, model, optimizer)
+        start_step = load_checkpoint(checkpoint, model, optimizer, train_rng=train_rng)
     else:
         start_step = 0
 
@@ -228,7 +230,7 @@ def train(config):
                 metrics["val_loss"] = evaluate(
                     model,
                     val_data,
-                    config.batch_size,
+                    config.eval_batch_size,
                     config.context_length,
                     config.device,
                     num_batches=config.eval_batches,
@@ -249,7 +251,8 @@ def train(config):
                     model,
                     optimizer,
                     step + 1,
-                    output_dir / f"model_step_{step + 1}.pt"
+                    output_dir / f"model_step_{step + 1}.pt",
+                    train_rng=train.rng,
                 )
 
     return
