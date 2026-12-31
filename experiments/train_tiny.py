@@ -241,37 +241,18 @@ def train(config):
 
 
 
-# script should support
-# Ability to configure and control the various model and optimizer hyperparameters.
-# Memory-efficient loading of large training and validation datasets with np.memmap.
-# Serializing checkpoints to a user-provided path.
-# For our first real training run, use byte-level tokenization without BPE. You've already implemented the necessary preprocessing in train_tiny.py.
-# Every byte is already a token ID between 0 and 255. No additional tokenizer is needed.
-
-### load raw data without BPE for inital training test
-#train_data = np.fromfile(
-#    DATA_DIR / "TinyStoriesV2-GPT4-train.txt",
-#    dtype=np.uint8,
-#    count=2_000_000,
-#)
-#
-#val_data = np.fromfile(
-#    DATA_DIR / "TinyStoriesV2-GPT4-valid.txt",
-#    dtype=np.uint8,
-#    count=100_000,
-#)
-#print(train_data.shape, train_data.dtype)
-#print(val_data.shape, val_data.dtype)
-#training_together(train_data, val_data, checkpoint=CHECKPOINT_DIR / "model_step_2000.pt", device='cpu', verbose=True)
-
 if __name__ == "__main__":
+
     config = TrainConfig(
         d_model=128,
         num_layers=2,
         num_heads=4,
         d_ff=344,
+        output_dir="checkpoints/bpe_debug",
     )
 
+    train(config)
+    
     ### sanity check
     #print(f"data_dir = ", config.data_dir)
     #train_data, val_data = load_datasets(config.data_dir)
@@ -296,4 +277,3 @@ if __name__ == "__main__":
 
     #print(logits.shape) # should be batch_size, seq_len, vocab_size
     #assert torch.isfinite(logits).all()
-    train(config)
