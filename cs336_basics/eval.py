@@ -5,14 +5,19 @@ import numpy as np
 
 @torch.no_grad()
 def evaluate(model, val_data, batch_size,
-             context_length, device, num_batches=20):
+             context_length, device, num_batches=20, rng=None):
 
     model.eval()
     losses = []
 
+    if rng is None:
+        val_rng = np.random.default_rng(43)
+    else:
+        val_rng = rng
+        
     for _ in range(num_batches):
         x, y = data_loading(
-            val_data, batch_size, context_length, device
+            val_data, batch_size, context_length, device, rng=val_rng
         )
 
         logits = model(x)
