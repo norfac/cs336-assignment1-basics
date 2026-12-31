@@ -69,17 +69,18 @@ def pre_tokenize(input_path, verbose=False, start_time=None) -> dict[str, int]:
         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
         # The following is a serial implementation, but you can parallelize this
         # by sending each start/end pair to a set of processes.
-        for start, end in zip(boundaries[:-1], boundaries[1:]):
+        for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:]), start=1):
             f.seek(start)
             chunk = f.read(end - start).decode("utf-8", errors="ignore").split("<|endoftext|>")
-            for i, doc in enumerate(chunk):
+            if verbose and start_time is not None:
+                print(f"{log_time(start_time)} Processed {i}/{num_processes} chunks")
+                                
+            for doc in chunk:
                 txt = re.findall(PAT, doc) 
                 for word in txt:
                     word_count[word] = word_count.get(word, 0) + 1
 
-                if verbose and start_time is not None:
-                    print(f"{log_time(start_time)} Processed {i}/{num_processes} chunks")
-                    
+                
     return word_count
 
 def initialize_bpe(word_cnt, vocab):
@@ -197,7 +198,7 @@ def train_bpe(
     else:
         start_time = None
 
-    word_cnt = pre_tokenize(input_path)
+    word_cnt = pre_tokenize(input_path, verbose=verbose, start_time=start_time)
 
     if verbose:
         print(f"{log_time(start_time)} Pre-tokenization completed")

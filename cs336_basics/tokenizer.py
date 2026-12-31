@@ -3,14 +3,21 @@
 from typing import Iterable, Iterator
 import json
 import regex as re
+from cs336_basics.bpe import merge_pair
+
 
 class Tokenizer:
     def __init__(self, vocab: dict[int, bytes], merges: list[tuple[bytes, bytes]], special_tokens: list[str] | None = None):
-        self.vocab = vocab
+        self.vocab = vocab # token_id -> token
         self.merges = merges
         self.merges_dict = {pair: i for i, pair in enumerate(merges)}
         self.special_tokens = special_tokens if special_tokens is not None else []
+        self.encoded_pretokens = {}
 
+        self.reverse_vocab = {}
+        for k, v in vocab.items():
+            self.reverse_vocab[v] = k
+        
     @classmethod
     def from_files(cls, vocab_filepath, merges_filepath, special_tokens=None):
         # Load vocab from JSON file
@@ -71,56 +78,27 @@ class Tokenizer:
         words = self.pretokenize(text, self.vocab) # list[str]
         token_ids = []
         # before applying merges, we need to convert words to bytes since we want list[list[bytes]]
-        words = [[bytes([value]) for value in word.encode("utf-8")] if word not in self.special_tokens else [word.encode("utf-8")] for word in words]
-
-        for m in self.merges:
-            new_words = []
-            for word in words:
-                # first check if the word is a special token
-                if word in self.special_tokens:
-                    token_id = next(k for k, v in self.vocab.items() if v == word.encode("utf-8"))
-                    token_ids.append(token_id)
-                    new_word = word
-                else:
-
-                    # Convert the word to bytes
-                    # Notice a word might need more than one byte to represent it in UTF-8, so we need to handle that
-                    # raw = word.encode("utf-8")
-                    word_bytes = word #[bytes([value]) for value in raw]
-                    # Check if the word is in the vocab
-                    new_tokens = []
-                    i = 0
-                        
-                    while i < len(word_bytes):
-                        if (i < len(word_bytes) - 1) and (word_bytes[i]==m[0] and word_bytes[i+1] == m[1]):
-                            new_tokens.append(m[0] + m[1])
-                            i += 2
-                        else:
-                            new_tokens.append(word_bytes[i])
-                            i += 1
-
-                    new_word = new_tokens
-
-                new_words.append(new_word)
-
-            words = new_words
-       
+        # words = [[bytes([value]) for value in word.encode("utf-8")] if word not in self.special_tokens else [word.encode("utf-8")] for word in words]
 
         for word in words:
-            if word in self.special_tokens:
-                token_id = next(k for k, v in self.vocab.items() if v == word.encode("utf-8"))
-                token_ids.append(token_id)
-                continue
-            
-            for byte_seq in word:
-                if byte_seq in self.vocab.values():
-                # If it is, get the corresponding token ID
-                    token_id = next(k for k, v in self.vocab.items() if v == byte_seq)
-                    token_ids.append(token_id)
+            if word in self.encoded_pretokens:
+                token_id = self.encoded_pretokens[word]
+            else:
+                # first check if the word is a special token
+                if word in self.special_tokens:
+                    # token_id = next(k for k, v in self.vocab.items() if v == word.encode("utf-8"))
+                    token_id = self.reverse_vocab[word]
+                    self.encoded_pretokens[word] = tuple(token_id)
                 else:
-                    # If not, we can handle it as an unknown token or apply BPE merges
-                    # For simplicity, let's just skip unknown tokens for now
-                    continue
+                    word_bytes = [bytes([v]) for v in word.encode("utf-8")] 
+                    for m in self.merges:
+                        word_bytes = merge_pair(word_bytes, m)
+                        
+                    self.encoded_pretokens[word] = tuple([self.reverse_vocab[v] for v in word_bytes])
+                    
+
+        for word in words:
+            token_ids.extend(self.encoded_pretokens[word])
       
         return token_ids
     
