@@ -87,8 +87,8 @@ class Tokenizer:
                 # first check if the word is a special token
                 if word in self.special_tokens:
                     # token_id = next(k for k, v in self.vocab.items() if v == word.encode("utf-8"))
-                    token_id = self.reverse_vocab[word]
-                    self.encoded_pretokens[word] = tuple(token_id)
+                    token_id = self.reverse_vocab[word.encode("utf-8")]
+                    self.encoded_pretokens[word] = tuple([token_id])
                 else:
                     word_bytes = [bytes([v]) for v in word.encode("utf-8")] 
                     for m in self.merges:
