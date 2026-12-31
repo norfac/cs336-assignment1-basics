@@ -173,27 +173,18 @@ class TrainConfig:
     / "encoded"
     / "tinystories_10k")
 
-
-    @property
-    def num_steps(self) -> int:
-        return self.total_tokens // (
-            self.batch_size * self.context_length
-        )
+        
     @property
     def tokens_per_step(self) -> int:
         return self.batch_size * self.context_length
-
+    
+    @property
+    def num_steps(self) -> int:
+        return self.total_tokens // self.tokens_per_step
+    
     @property
     def warmup_steps(self) -> int:
         return int(self.num_steps * self.warmup_ratio)
-
-
-config = TrainConfig(
-    d_model=128,
-    num_layers=2,
-    num_heads=4,
-    d_ff=344,
-)
 
 
 
@@ -223,7 +214,12 @@ def load_datasets(data_dir: Path) -> tuple[np.memmap, np.memmap]:
 #training_together(train_data, val_data, checkpoint=CHECKPOINT_DIR / "model_step_2000.pt", device='cpu', verbose=True)
 
 if __name__ == "__main__":
-    config = TrainConfig()
+    config = TrainConfig(
+        d_model=128,
+        num_layers=2,
+        num_heads=4,
+        d_ff=344,
+    )
 
     print(f"data_dir = ", config.data_dir)
     train_data, val_data = load_datasets(config.data_dir)
