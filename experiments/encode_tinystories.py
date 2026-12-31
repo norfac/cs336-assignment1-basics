@@ -9,9 +9,13 @@ import numpy as np
 
 DATA_DIR = Path(__file__).resolve().parents[1] / "data"
 
-INPUT_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-valid.txt"
+INPUT_TRAIN_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-train.txt"
+INPUT_VALID_DATA_PATH = DATA_DIR / "TinyStoriesV2-GPT4-valid.txt"
 
 TOKENIZER_DIR = DATA_DIR / "tokenizers/tinystories_10k"
+
+OUTPUT_TRAIN_PATH = DATA_DIR / "encoded/tinystories_10k/train.bin"
+OUTPUT_VALID_PATH = DATA_DIR / "encoded/tinystories_10k/valid.bin"
 
 
 def log_time(start_time):
@@ -31,20 +35,27 @@ if __name__ == "__main__":
 
     start_time = time.perf_counter()
     print(f"start time: {start_time:.2f} seconds")
-    with open(INPUT_DATA_PATH, 'rb') as f:
-        boundaries = find_chunk_boundaries(f, 5, b"<|endoftext|>")
-        
-        for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
-            f.seek(start)
-            chunk = f.read(end - start).decode("utf-8", errors="ignore")
-      
+
+    ouput_size = 0
+    with open(OUTPUT_VALID_PATH, 'wb') as g:
+        with open(INPUT_VALID_DATA_PATH, 'rb') as f:
+            boundaries = find_chunk_boundaries(f, 5, b"<|endoftext|>")
             
-            print(f"{log_time(start_time)} iter{i} Read raw")
-            encoded_tokens = saved_tokenizer.encode(chunk)
-            decoded_txt = saved_tokenizer.decode(encoded_tokens)
-            assert chunk == decoded_txt, f"roundtrip test failed at iter{i}"
-            print(f"{log_time(start_time)} iter{i} Encoding completed")
+            for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
+                f.seek(start)
+                chunk = f.read(end - start).decode("utf-8")
+        
+                print(f"{log_time(start_time)} iter{i} Read raw")
+                encoded_tokens = saved_tokenizer.encode(chunk)
+                decoded_txt = saved_tokenizer.decode(encoded_tokens)
+                assert chunk == decoded_txt, f"roundtrip test failed at iter{i}"
+                print(f"{log_time(start_time)} iter{i} Encoding completed")
 
+                ouput_size += 2 * len(encoded_tokens)
+                encoded_tokens = np.asanyarray(encoded_tokens, dtype=np.uint16)
+                encoded_tokens.tofile(g)
+                 
 
+    assert ouput_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {ouput_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
 
 
