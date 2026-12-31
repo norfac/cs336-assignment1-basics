@@ -17,14 +17,27 @@ class Tokenizer:
         with open(vocab_filepath, "r", encoding="utf-8") as f:
             vocab = json.load(f)
             # Convert keys to integers and values to bytes
-            vocab = {int(k): bytes(v, "utf-8") for k, v in vocab.items()}
+            # vocab = {int(k): bytes(v, "utf-8") for k, v in vocab.items()}
+            vocab = {int(k): bytes.fromhex(v) for k, v in vocab.items()}
         # Load merges from JSON file
         with open(merges_filepath, "r", encoding="utf-8") as f:
             merges = json.load(f)
             # Convert pairs to bytes
-            merges = [(bytes(a, "utf-8"), bytes(b, "utf-8")) for a, b in merges]
+            # merges = [(bytes(a, "utf-8"), bytes(b, "utf-8")) for a, b in merges]
+            merges = [(bytes.fromhex(a), bytes.fromhex(b)) for a, b in merges]
 
         return cls(vocab, merges, special_tokens)
+
+    
+    def save_tokenizer(self, vocab_filepath, merges_filepath):
+        # Save vocab to JSON file
+        with open(vocab_filepath, "w", encoding="utf-8") as f:
+            vocab_hex = {k: v.hex() for k, v in self.vocab.items()}
+            json.dump(vocab_hex, f)
+        # Save merges to JSON file
+        with open(merges_filepath, "w", encoding="utf-8") as f:
+            merges_hex = [(a.hex(), b.hex()) for a, b in self.merges]
+            json.dump(merges_hex, f)
 
     def pretokenize(self, text: str, num_processes: int = 1) -> list[str]:
         

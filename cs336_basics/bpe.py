@@ -65,16 +65,15 @@ def pre_tokenize(input_path) -> dict[str, int]:
 
     word_count = {}
     with open(input_path, "rb") as f:
-        num_processes = 1
+        num_processes = 128
         boundaries = find_chunk_boundaries(f, num_processes, b"<|endoftext|>")
         # The following is a serial implementation, but you can parallelize this
         # by sending each start/end pair to a set of processes.
         for start, end in zip(boundaries[:-1], boundaries[1:]):
             f.seek(start)
             chunk = f.read(end - start).decode("utf-8", errors="ignore").split("<|endoftext|>")
-            clean_text = [re.findall(PAT, _) for _ in chunk]
-            
-            for txt in clean_text:
+            for doc in chunk:
+                txt = re.findall(PAT, doc) 
                 for word in txt:
                     word_count[word] = word_count.get(word, 0) + 1
                     
@@ -191,6 +190,10 @@ def train_bpe(
     
     for i in range(n_steps):
         pair = get_most_frequent_pair(pair_count)
+
+        if pair is None:
+            break
+
         words, inverted_index, pair_count = update_bpe(words, pair, inverted_index, pair_count)
     
         merges.append(pair)
