@@ -62,6 +62,6 @@ if __name__ == "__main__":
                     encoded_tokens.tofile(g)
                     
 
-            assert output_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {output_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
+            assert output_size == output_path.stat().st_size, f"output size = {output_size}, on disk saved size = {output_path.stat().st_size}"
 
 
