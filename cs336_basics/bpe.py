@@ -1,7 +1,7 @@
 
 import os
+import time 
 from typing import BinaryIO
-
 
 
 def find_chunk_boundaries(
@@ -59,7 +59,7 @@ def find_chunk_boundaries(
 | Perform BPE merges | `list[bytes]` |
 | Final vocabulary | `dict[int, bytes]` |
 '''
-def pre_tokenize(input_path) -> dict[str, int]:
+def pre_tokenize(input_path, verbose=False, start_time=None) -> dict[str, int]:
     import regex as re
     PAT = r"""'(?:[sdmt]|ll|ve|re)| ?\p{L}+| ?\p{N}+| ?[^\s\p{L}\p{N}]+|\s+(?!\S)|\s+"""
 
@@ -72,10 +72,13 @@ def pre_tokenize(input_path) -> dict[str, int]:
         for start, end in zip(boundaries[:-1], boundaries[1:]):
             f.seek(start)
             chunk = f.read(end - start).decode("utf-8", errors="ignore").split("<|endoftext|>")
-            for doc in chunk:
+            for i, doc in enumerate(chunk):
                 txt = re.findall(PAT, doc) 
                 for word in txt:
                     word_count[word] = word_count.get(word, 0) + 1
+
+                if verbose and start_time is not None:
+                    print(f"{log_time(start_time)} Processed {i}/{num_processes} chunks")
                     
     return word_count
 
@@ -169,10 +172,17 @@ def update_bpe(words, pair, inverted_index, pair_count):
 # initialize_bpe() — unique words → UTF-8 bytes → initial token sequences and pair statistics.
 # train_bpe() — iteratively merge byte tokens.
 
+def log_time(start_time):
+    elapsed = time.perf_counter() - start_time
+    minutes, seconds = divmod(int(elapsed), 60)
+
+    return f"[{minutes:02d}:{seconds:02d}]"
+
 def train_bpe(
     input_path: str | os.PathLike,
     vocab_size: int,
     special_tokens: list[str],
+    verbose=False,
     **kwargs,
 ) -> tuple[dict[int, bytes], list[tuple[bytes, bytes]]]:
 
@@ -180,30 +190,48 @@ def train_bpe(
     # A token ID is an assigned vocabulary label. Initially, IDs 0–255 are deliberately matched to byte values. Added tokens receive new IDs whose meanings come from the vocabulary.
     curr_vocab_size = 256
     vocab = {n: bytes([n]) for n in range(256)}
-    
-    word_cnt = pre_tokenize(input_path)
-    words, inverted_index, pair_count = initialize_bpe(word_cnt, vocab)
-    
-    merges = []
 
+    if verbose:
+        start_time = time.perf_counter()
+        print(f"{log_time(start_time)} Start pre-tokenization")
+    else:
+        start_time = None
+
+    word_cnt = pre_tokenize(input_path)
+
+    if verbose:
+        print(f"{log_time(start_time)} Pre-tokenization completed")
+        print(f"{log_time(start_time)} Unique pre-tokens: {len(word_cnt.keys())}")
+
+
+    words, inverted_index, pair_count = initialize_bpe(word_cnt, vocab)
+
+    if verbose:
+        print(f"{log_time(start_time)} BPE initialization completed")
+
+    merges = []
     n_steps = vocab_size - curr_vocab_size - len(special_tokens)  
     
     for i in range(n_steps):
         pair = get_most_frequent_pair(pair_count)
-
         if pair is None:
             break
 
         words, inverted_index, pair_count = update_bpe(words, pair, inverted_index, pair_count)
-    
         merges.append(pair)
         vocab[curr_vocab_size] = pair[0] + pair[1]
         curr_vocab_size += 1
+
+        if i % 500 == 0 and verbose:
+            print(f"{log_time(start_time)} Merge {i}/{n_steps}   | Active pairs: {len(pair_count.keys())}")
 
 
     # append special tokens
     for i in range(len(special_tokens)):
         vocab[curr_vocab_size+i] = special_tokens[i].encode("utf-8")
+
+    if verbose:
+        print(f"{log_time(start_time)} Training completed")
 
     return vocab, merges
 

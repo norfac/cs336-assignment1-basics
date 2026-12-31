@@ -21,10 +21,10 @@ if __name__ == "__main__":
     print(f"Training BPE tokenizer on {INPUT_DATA_PATH}...")
     print(f"start time: {start_time:.2f} seconds")
 
-    vocab_size = 10_1000
+    vocab_size = 10_000
     special_tokens = ["<|endoftext|>"]
 
-    vocab, merges = train_bpe(INPUT_DATA_PATH, vocab_size, special_tokens)
+    vocab, merges = train_bpe(INPUT_DATA_PATH, vocab_size, special_tokens, verbose=True)
 
     print(f"Training completed in {time.perf_counter() - start_time:.2f} seconds")
     print(f"Vocabulary size: {len(vocab)}")
