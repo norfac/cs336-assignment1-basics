@@ -195,6 +195,20 @@ def load_datasets(data_dir: Path) -> tuple[np.memmap, np.memmap]:
     return train_data, val_data
 
 
+def build_model(config: TrainConfig) -> TransformerLM:
+
+    model = TransformerLM(
+            vocab_size=config.vocab_size,
+            context_length=config.context_length,
+            d_model=config.d_model,
+            num_layers=config.num_layers,
+            num_heads=config.num_heads,
+            d_ff=config.d_ff,
+            rope_theta=config.rope_theta,
+        )
+    
+    return model
+
 
 ### for inital debugging
 #train_data = np.fromfile(
@@ -208,7 +222,6 @@ def load_datasets(data_dir: Path) -> tuple[np.memmap, np.memmap]:
 #    dtype=np.uint8,
 #    count=100_000,
 #)
-
 #print(train_data.shape, train_data.dtype)
 #print(val_data.shape, val_data.dtype)
 #training_together(train_data, val_data, checkpoint=CHECKPOINT_DIR / "model_step_2000.pt", device='cpu', verbose=True)
@@ -226,3 +239,8 @@ if __name__ == "__main__":
 
     print(train_data.shape)
     print(val_data.shape)
+
+    model = build_model(config)
+
+    print(model)
+    print(sum(p.numel() for p in model.parameters()))
