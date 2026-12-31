@@ -45,7 +45,7 @@ if __name__ == "__main__":
         output_size = 0
         with open(output_path, 'wb') as g:
             with open(input_path, 'rb') as f:
-                boundaries = find_chunk_boundaries(f, 512, b"<|endoftext|>")
+                boundaries = find_chunk_boundaries(f, num_chunks, b"<|endoftext|>")
                 
                 for i, (start, end) in enumerate(zip(boundaries[:-1], boundaries[1:])):
                     f.seek(start)
@@ -57,11 +57,11 @@ if __name__ == "__main__":
                     assert chunk == decoded_txt, f"roundtrip test failed at iter{i}"
                     print(f"{log_time(start_time)} iter{i} Encoding completed")
 
-                    ouput_size += 2 * len(encoded_tokens)
+                    output_size += 2 * len(encoded_tokens)
                     encoded_tokens = np.asanyarray(encoded_tokens, dtype=np.uint16)
                     encoded_tokens.tofile(g)
                     
 
-        assert output_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {output_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
+            assert output_size == OUTPUT_VALID_PATH.stat().st_size, f"output size = {output_size}, on disk saved size = {OUTPUT_VALID_PATH.stat().st_size}"
 
 
