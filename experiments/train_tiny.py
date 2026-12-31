@@ -110,7 +110,6 @@ def log_metrics(metrics):
         f"Step {metrics["step"]} | "
         f"Train: {metrics['train_loss']:.4f} | "
         f"Val: {metrics['val_loss']:.4f} | "
-        f"LR : {metrics['lr']:.4f} | "
         f"LR : {metrics['lr']:.3e} | "
         f"{metrics['speed']:.2f}k tok/s "
     )
@@ -202,7 +201,7 @@ def train(config):
                 "tokens_per_sec": (loss_count * config.tokens_per_step / elapsed_sec),
             }
 
-            metrics["speed"] = metrics["tokens_per_sec"] / 1_000 / elapsed_sec  # unit = k tokens/sec
+            metrics["speed"] = metrics["tokens_per_sec"] / 1_000  # unit = k tokens/sec
             metrics["train_loss"] = np.nan
             metrics["val_loss"] = np.nan
 
