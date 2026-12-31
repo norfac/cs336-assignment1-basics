@@ -86,15 +86,13 @@ class AdamW(torch.optim.Optimizer):
 
 def learning_rate_schedule(t, lr_max, lr_min, T_w, T_c):
     lr = None
-
     if t < T_w:
         lr = t / T_w * lr_max
     elif T_w <= t <= T_c:
         lr = lr_min + 0.5 * (1. + np.cos((t - T_w)/(T_c - T_w) * np.pi)) * (lr_max - lr_min)
     elif t > T_c:
         lr = lr_min
-
-    return lr
+    return float(lr)
 
 def gradient_clipping(parameters, max_l2_norm, eps=1e-6):
     # The required norm is across all parameter gradients together, treated as one concatenated vector

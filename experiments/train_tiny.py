@@ -20,7 +20,7 @@ from cs336_basics.optimizer import AdamW, learning_rate_schedule
 #CHECKPOINT_DIR.mkdir(exist_ok=True)
 # vocab, merges = train_bpe(input_path, vocab_size, special_tokens)
 # tokenizer = cs336_basics.tokenizer.Tokenizer(vocab, merges, special_tokens)
-
+ROOT_DIR = Path(__file__).resolve().parents[1]
 
 @dataclass
 class TrainConfig:
@@ -63,11 +63,7 @@ class TrainConfig:
     seed: int = 42
     val_seed: int = 43
 
-    data_dir: Path = (
-    Path(__file__).resolve().parents[1]
-    / "data"
-    / "encoded"
-    / "tinystories_10k")
+    data_dir: Path = ROOT_DIR / "data" / "encoded" / "tinystories_10k"
 
         
     @property
@@ -123,8 +119,9 @@ def log_metrics(metrics, output_dir):
         f.write(json.dumps(metrics, allow_nan=False) + "\n")
 
 
-def train(config):
-    output_dir = Path(__file__).resolve().parents[1] / config.output_dir
+def train(config, stop_at_step: int | None = None):
+
+    output_dir = ROOT_DIR / config.output_dir
     output_dir.mkdir(parents=True, exist_ok=True)
       
     # 1. Set random seeds
@@ -149,16 +146,12 @@ def train(config):
         weight_decay=config.weight_decay,
     )
     # 5. Resume from checkpoint if applicable
-
-    checkpoint = config.resume_from
-
-    if config.resume_from is None:
-        save_config(config, output_dir)
-
-    if checkpoint is not None:
+    if config.resume_from is not None:
+        checkpoint = ROOT_DIR / config.resume_from
         start_step = load_checkpoint(checkpoint, model, optimizer, train_rng=train_rng)
     else:
         start_step = 0
+        save_config(config, output_dir)
 
     # 6. Training loop
     loss_sum = torch.zeros((), device=config.device)
@@ -252,8 +245,11 @@ def train(config):
                     optimizer,
                     step + 1,
                     output_dir / f"model_step_{step + 1}.pt",
-                    train_rng=train.rng,
+                    train_rng=train_rng,
                 )
+
+        if step + 1 == stop_at_step:
+            break
 
     return
 
@@ -268,28 +264,46 @@ def save_config(config: TrainConfig, output_dir: Path):
 if __name__ == "__main__":
 
     config = TrainConfig(
+    d_model=128,
+    num_layers=2,
+    num_heads=4,
+    d_ff=344,
+    batch_size=4,
+    total_tokens=100 * 4 * 256,
+    checkpoint_interval=50,
+    eval_interval=50,
+    output_dir="checkpoints/repro_A",
+    )
+    
+
+    # Run A
+    train(config)
+
+    # Run B
+     
+    config_B = TrainConfig(
         d_model=128,
         num_layers=2,
         num_heads=4,
         d_ff=344,
-        output_dir="checkpoints/bpe_debug",
-    )
+        batch_size=4,
+        total_tokens=100 * 4 * 256,
+        checkpoint_interval=50,
+        eval_interval=50,
+        output_dir="checkpoints/repro_B",
+        resume_from="checkpoints/repro_A/model_step_50.pt",
+        )
+    train(config_B)
 
-    #print(asdict(config))
-    train(config)
-    
+
     ### sanity check
     #print(f"data_dir = ", config.data_dir)
     #train_data, val_data = load_datasets(config.data_dir)
-
     #print(train_data.shape)
     #print(val_data.shape)
-
     #model = build_model(config)
-
     #print(model)
     #print(sum(p.numel() for p in model.parameters()))
-
     #x, y = data_loading(
     #    train_data,
     #    batch_size=4,
